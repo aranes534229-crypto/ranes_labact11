@@ -1,79 +1,75 @@
 import 'package:flutter/material.dart';
-import 'demo_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'dashboard_page.dart';
 import 'calculator_screen.dart';
 import 'profile_page.dart';
 import 'social_media/social_media.dart';
 
-// The main screen with a navigation bar that switches between four pages.
+// MainScreen is the home screen after successful login.
+// It holds a bottom navigation bar with four tabs:
+// Dashboard, Calculator, Social, and Profile.
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  // The currently signed-in Firebase user.
+  final User user;
+
+  const MainScreen({
+    super.key,
+    required this.user,
+  });
 
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
 
-// State for MainScreen. Tracks the selected tab and holds the four pages.
 class _MainScreenState extends State<MainScreen> {
+  // Currently selected tab index (0 = Dashboard, 1 = Calculator, etc.)
   int selectedIndex = 0;
-
-  // The four pages of the app. IndexedStack keeps every page alive so each
-  // page's state is preserved while switching tabs. SocialMediaPage needs the
-  // logged-in username, so pages are built in initState after login.
+  // The four pages, built once in initState.
   late final List<Widget> pages;
 
   @override
   void initState() {
     super.initState();
-
-    // MainScreen must only be opened after a successful login because it reads
-    // DemoAuth.currentUsername.
-    final username = DemoAuth.currentUsername!;
-
-    // The order of pages must match the order of the navigation destinations.
+    // Use the user's email as the account label; fall back to UID if no email.
+    final accountLabel = widget.user.email ?? widget.user.uid;
     pages = [
-      DashboardPage(username: username),
+      DashboardPage(username: accountLabel),
       const CalculatorScreen(),
-      SocialMediaPage(username: username),
-      ProfilePage(username: username),
+      SocialMediaPage(username: accountLabel),
+      ProfilePage(user: widget.user),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // IndexedStack keeps every page mounted, so Calculator inputs and Social
-      // posts, likes and comments are preserved while switching tabs.
+      // IndexedStack keeps all pages mounted so their state is preserved.
       body: IndexedStack(
         index: selectedIndex,
         children: pages,
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
-        onDestinationSelected: (int index) {
+        onDestinationSelected: (index) {
           setState(() {
             selectedIndex = index;
           });
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
+            icon: Icon(Icons.dashboard),
             label: 'Dashboard',
           ),
           NavigationDestination(
-            icon: Icon(Icons.calculate_outlined),
-            selectedIcon: Icon(Icons.calculate),
+            icon: Icon(Icons.calculate),
             label: 'Calculator',
           ),
           NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
+            icon: Icon(Icons.people),
             label: 'Social',
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
+            icon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],

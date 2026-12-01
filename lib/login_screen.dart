@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'demo_auth.dart';
-import 'main_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'register_screen.dart';
 
-// The login screen where the user enters credentials to access the app.
+// LoginScreen handles email/password sign-in using FirebaseAuth.
+// On success, AuthGate automatically switches to MainScreen.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -11,46 +11,59 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-// State for LoginScreen. Holds the form key, controllers, and password visibility.
 class _LoginScreenState extends State<LoginScreen> {
-  // Key that identifies the form so its fields can be validated together.
+  // Key for the form to enable validation.
   final formKey = GlobalKey<FormState>();
-
-  // Controllers read the text entered in the username and password fields.
-  final usernameController = TextEditingController();
+  // Controller for the email input field.
+  final emailController = TextEditingController();
+  // Controller for the password input field.
   final passwordController = TextEditingController();
-
-  // When true the password field hides its characters.
+  // True while a sign-in attempt is in progress.
+  bool loading = false;
+  // True when the password field should hide characters.
   bool hidePassword = true;
 
-  // Validates the form, checks credentials via DemoAuth, navigates to
-  // MainScreen on success (pushReplacement replaces Login with MainScreen),
-  // or shows an error SnackBar on failure.
-  void login() {
-    if (!formKey.currentState!.validate()) {
-      return;
-    }
+  // Attempts to sign in with the entered email and password.
+  // Shows a SnackBar on failure. On success, AuthGate handles navigation.
+  Future<void> login() async {
+    if (loading || !formKey.currentState!.validate()) return;
 
-    final isValid = DemoAuth.login(
-      usernameController.text.trim(),
-      passwordController.text,
-    );
+    setState(() {
+      loading = true;
+    });
 
-    if (isValid) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (context) => const MainScreen()),
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text,
       );
-    } else {
+      // AuthGate automatically displays MainScreen.
+    } on FirebaseAuthException catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid username or password.')),
+        SnackBar(
+          content: Text('Login failed: ${error.code}'),
+        ),
       );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to log in. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          loading = false;
+        });
+      }
     }
   }
 
-  // Releases the controllers when this screen is removed.
   @override
   void dispose() {
-    usernameController.dispose();
+    emailController.dispose();
     passwordController.dispose();
     super.dispose();
   }
@@ -66,64 +79,76 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.lock_person, size: 80, color: Colors.indigo),
-              const SizedBox(height: 16),
-              const Text(
-                'Welcome Back!',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+              const Icon(
+                Icons.lock_person,
+                size: 80,
+                color: Colors.indigo,
               ),
               const SizedBox(height: 24),
               TextFormField(
-                controller: usernameController,
+                controller: emailController,
+                enabled: !loading,
+                keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
-                  labelText: 'Username',
+                  labelText: 'Email',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter your username.'
-                    : null,
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  if (email.isEmpty || !email.contains('@')) {
+                    return 'Enter your email address.';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: passwordController,
+                enabled: !loading,
                 obscureText: hidePassword,
                 decoration: InputDecoration(
                   labelText: 'Password',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
-                    tooltip: hidePassword ? 'Show password' : 'Hide password',
+                    onPressed: loading
+                        ? null
+                        : () {
+                            setState(() {
+                              hidePassword = !hidePassword;
+                            });
+                          },
                     icon: Icon(
-                      hidePassword ? Icons.visibility : Icons.visibility_off,
+                      hidePassword
+                          ? Icons.visibility
+                          : Icons.visibility_off,
                     ),
-                    onPressed: () {
-                      setState(() {
-                        hidePassword = !hidePassword;
-                      });
-                    },
                   ),
                 ),
-                validator: (value) => value == null || value.isEmpty
-                    ? 'Enter your password.'
-                    : null,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(onPressed: login, child: const Text('Login')),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (context) => const RegisterScreen()),
-                  );
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Enter your password.';
+                  }
+                  return null;
                 },
-                child: const Text("Don't have an account? Register"),
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Default account: admin / admin123',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: Colors.grey),
+              ElevatedButton(
+                onPressed: loading ? null : login,
+                child: Text(
+                  loading ? 'Logging in...' : 'Login',
+                ),
+              ),
+              TextButton(
+                onPressed: loading
+                    ? null
+                    : () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const RegisterScreen(),
+                          ),
+                        );
+                      },
+                child: const Text('Create an account'),
               ),
             ],
           ),
@@ -132,10 +157,3 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-
-// Trace:
-// Tap Login -> validate fields (empty fields show a message) -> check DemoAuth.
-// If valid: pushReplacement replaces Login with MainScreen so Back cannot reopen it.
-// If invalid: show 'Invalid username or password.' SnackBar.
-// Tap Register -> push to RegisterScreen.
-// setState() toggles password visibility when the visibility icon is tapped.
